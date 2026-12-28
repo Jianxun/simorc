@@ -1,0 +1,5 @@
+# Runs in each new Orca worktree. Installs the package and runs the tests.
+scripts:
+  setup: |
+    python3 -m venv venv && venv/bin/python -m pip install -q -e ".[dev]" && venv/bin/python -m pytest -q tests
+setupAgentStartupPolicy: wait-for-setup

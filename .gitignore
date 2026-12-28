@@ -16,3 +16,6 @@ designs/
 .devcontainer/
 
 example/rc/results/
+
+
+.DS_Store
