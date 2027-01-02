@@ -148,3 +148,34 @@ def test_no_plain_value(label, found):
 
 def test_value_is_only_for_two_terminal_devices():
     assert "XM1 at amp.spice:4 has no `value=`" in fails(("amp.M1.value", "1"))
+
+
+PARENTHESES = """\
+.subckt amp a b
+M1 (d g s b) nch (w=1u l=2u)
+R1 (a b) 1k
+M2 d g s b nch w=2*(x+1) l=1u m=(2)
+R2 a b 2*(x+1)
+.ends
+"""
+
+
+@pytest.mark.parametrize(
+    "label, line",
+    [
+        ("amp.M1.l", "M1 (d g s b) nch (w=1u l=9u)"),
+        ("amp.M1.w", "M1 (d g s b) nch (w=9u l=2u)"),
+        ("amp.M1.m", "M1 (d g s b) nch (w=1u l=2u) m=9u"),
+        ("amp.R1.value", "R1 (a b) 9u"),
+        ("amp.M2.l", "M2 d g s b nch w=2*(x+1) l=9u m=(2)"),
+    ],
+)
+def test_parentheses_are_kept(label, line):
+    new, _ = apply((label, "9u"), text=PARENTHESES)
+    assert changed(new, PARENTHESES) == [line]
+
+
+@pytest.mark.parametrize("label", ["amp.M2.w", "amp.M2.m", "amp.R2.value"])
+def test_formula_without_quotes_is_an_error(label):
+    with pytest.raises(SimorcError, match="M2|R2"):
+        apply((label, "9u"), text=PARENTHESES)

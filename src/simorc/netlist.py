@@ -8,8 +8,9 @@ from dataclasses import dataclass, field
 from simorc.config import Entry, SimorcError, suggest
 
 QUOTED = r"""'[^']*'|"[^"]*"|\{[^{}]*\}"""
-WORD = re.compile(rf"(?:{QUOTED}|[^\s'\"{{}}])+")
-ASSIGNMENT = re.compile(rf"(?<![\w.])([A-Za-z_]\w*)\s*=\s*((?:{QUOTED}|[^\s'\"{{}},=])+)")
+# Parentheses outside quotes only group nodes or parameters, so they end a word
+WORD = re.compile(rf"(?:{QUOTED}|[^\s'\"{{}}()])+")
+ASSIGNMENT = re.compile(rf"(?<![\w.])([A-Za-z_]\w*)\s*=\s*((?:{QUOTED}|[^\s'\"{{}}(),=])+)")
 COMMENT = re.compile(r";|//|(?<!\S)\$")
 
 
@@ -158,17 +159,27 @@ def _find_value(line: Line, name: str, entry: Entry, source: str) -> tuple[int, 
                 f"{entry.where}: `{entry.label}`: {place} has no plain value after its two nodes"
                 + (f" (found `{word.group()}`)." if word else ".")
             )
-        return line.start + word.start(), line.start + word.end()
+        return _span(line, word, 0, entry, place)
 
     assignments = list(ASSIGNMENT.finditer(line.code))
     found = [match for match in assignments if match[1].lower() == name.lower()]
     if len(found) == 1:
-        return line.start + found[0].start(2), line.start + found[0].end(2)
+        return _span(line, found[0], 2, entry, place)
     if found:
         raise SimorcError(f"{entry.where}: `{entry.label}`: {place} sets `{name}` {len(found)} times.")
+    if re.search(rf"(?<![\w.]){re.escape(name)}\s*=", line.code, re.IGNORECASE):
+        raise SimorcError(f"{entry.where}: `{entry.label}`: can't read the value of `{name}` in {place}.")
     if name.lower() == "m":
         return None
     raise SimorcError(
         f"{entry.where}: `{entry.label}`: {place} has no `{name}=`."
         + suggest(name, [match[1] for match in assignments])
     )
+
+
+def _span(line: Line, match: re.Match, group: int, entry: Entry, place: str) -> tuple[int, int]:
+    if line.code[match.end(group) :].startswith("("):  # like 2*(a+b): this is only its start
+        raise SimorcError(
+            f"{entry.where}: `{entry.label}`: {place} has a formula without quotes. Put it in quotes."
+        )
+    return line.start + match.start(group), line.start + match.end(group)
