@@ -1,154 +1,123 @@
-"""Tests for configuration models."""
+"""YAML reading, includes and name checks."""
+
+from pathlib import Path
 
 import pytest
-from pathlib import Path
-from pydantic import ValidationError
+from conftest import CONFIG, SHARED
 
-from simorc.config import (
-    DutConfig,
-    TestbenchConfigModel,
-    SweepConfig,
-    SimSetupConfig,
-    PlotConfig
+from simorc.config import SimorcError, load_config, read_yaml
+
+
+def fails(folder="tb/ac"):
+    with pytest.raises(SimorcError) as error:
+        load_config(Path(folder))
+    return str(error.value)
+
+
+def values(config):
+    return {entry.label: entry.value for entry in config.overrides}
+
+
+def test_loads_and_merges(circuit):
+    config = load_config(Path("tb/ac"))
+    assert config.parameters == {"w_in": "", "corner": "tt", "cl": "5p", "unused": "1"}
+    assert values(config) == {"amp.M5.l": "2u", "amp.M1.w": "w_in", "amp.M2.w": "w_in"}
+    assert config.template.is_file() and config.dut.is_file()
+    assert config.forced == []
+
+
+def test_scalars_stay_text(circuit):
+    circuit("a.yaml", "a: 1e3\nb: 010\nc: yes\nd: 1.0\ne: [0x10, null]\nf:\ng: 1:30\n")
+    assert read_yaml(Path("a.yaml"), "file") == {
+        "a": "1e3", "b": "010", "c": "yes", "d": "1.0", "e": ["0x10", "null"], "f": "", "g": "1:30"
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "old, new, message",
+    [
+        ("  cl: 5p", "  cl: 5p\n  cl: 5p", "tb/ac/config.yaml:7: `cl` is already set at tb/ac/config.yaml:6"),
+        ("  cl: 5p", "  cl: 5p\n  cl!: 6p", "config.yaml:7: `cl` is already set at tb/ac/config.yaml:6"),
+        ("M2.w", "m1.W", "config.yaml:11: `amp.m1.W` is already set at tb/ac/config.yaml:10 as `amp.M1.w`"),
+        ("template:", "templat:", "config.yaml:2: unknown key `templat`. Allowed here: include, template"),
+        ("template: tb.spice.j2\n", "", "`template` is missing"),
+        ("dut: ../../build/amp.spice\n", "", "`dut` is missing"),
+        ("  cl: 5p", "  cl: [5p, 6p]", "config.yaml:6: `cl` must be a single value"),
+        ("  cl: 5p", "  dut: 5p", "config.yaml:6: a parameter can't be called `dut`"),
+        ("  cl: 5p", "  None: 5p", "a parameter can't be called `None`"),
+        ("  cl: 5p", "  c-l: 5p", "`c-l` can't be a parameter name"),
+        ("M2.w: w_in", "M2.w: w_im", "`amp.M2.w` uses `w_im`, which isn't a parameter. Did you mean `w_in`?"),
+        ("M2.w: w_in", "M2.w: 2*3u", "neither a number nor a parameter name"),
+        ("M2.w: w_in", "M2.w:", "`amp.M2.w` has no value"),
+        ("M2.w: w_in", "M2: 3u", "config.yaml:11: `M2` isn't a device value"),
+        ("M2.w: w_in", "X1.M2.w: 3u", "`X1.M2.w` isn't a device value"),
+        ("  amp:", "  amp!:", "`!` goes on a device value"),
+        ("  amp:", "  AMP:\n    M5.l: 2u\n  amp:", "`amp` is already set at tb/ac/config.yaml:9 as `AMP`"),
+        ("../shared.yaml", "../share.yaml", "tb/share.yaml: file included at tb/ac/config.yaml:1 not found"),
+        # forcing
+        ("  cl: 5p", "  cl!: 5p", "config.yaml:6: `cl!` forces nothing"),
+        ("M2.w: w_in", "M2.w!: 3u", "`amp.M2.w!` forces nothing"),
+        ("M2.w: w_in", "M5.l: 3u", "`M5.l!:` in tb/ac/config.yaml"),
+    ],
 )
+def test_mistakes_in_config(circuit, old, new, message):
+    assert old in CONFIG
+    circuit("tb/ac/config.yaml", CONFIG.replace(old, new, 1))
+    assert message in fails()
 
 
-class TestDutConfig:
-    """Test DUT configuration model."""
-
-    def test_valid_dut_config(self):
-        """Test valid DUT configuration."""
-        config = DutConfig(netlist="./netlists/rc_lowpass.spice")
-        assert config.netlist == Path("./netlists/rc_lowpass.spice")
-
-    def test_dut_config_requires_netlist(self):
-        """Test DUT configuration requires netlist."""
-        with pytest.raises(ValidationError):
-            DutConfig()
-
-
-class TestTestbenchConfigModel:
-    """Test testbench configuration model."""
-
-    def test_valid_testbench_config(self):
-        """Test valid testbench configuration."""
-        config = TestbenchConfigModel(
-            template="./tb_ac.spice.j2",
-            parameters={"R": "1k", "C": "1n"}
-        )
-        assert config.template == Path("./tb_ac.spice.j2")
-        assert config.parameters["R"] == "1k"
-        assert config.filename_raw == "results.raw"  # default
-
-    def test_testbench_config_custom_filenames(self):
-        """Test testbench configuration with custom filenames."""
-        config = TestbenchConfigModel(
-            template="./tb.spice.j2",
-            filename_raw="custom.raw",
-            filename_log="custom.log"
-        )
-        assert config.filename_raw == "custom.raw"
-        assert config.filename_log == "custom.log"
-
-    def test_template_must_be_jinja2(self):
-        """Test template file must have .j2 extension."""
-        with pytest.raises(ValidationError, match="Template file must have .j2 extension"):
-            TestbenchConfigModel(template="./template.spice")
-
-    def test_testbench_config_requires_template(self):
-        """Test testbench configuration requires template."""
-        with pytest.raises(ValidationError):
-            TestbenchConfigModel()
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ("parameters:\n  cl!: 6p\n", "tb/shared.yaml:2: `cl!` is in an included file"),
+        ("include: a.yaml\n", "tb/shared.yaml:1: an included file can't set `include`"),
+        ("dut: a.spice\n", "can't set `dut`. Move it to tb/ac/config.yaml"),
+        ("parameter:\n  cl: 5p\n", "tb/shared.yaml:1: unknown key `parameter`"),
+        ("- a\n", "tb/shared.yaml: expected `key: value` lines"),
+        ("parameters: 3\n", "`parameters` must contain"),
+        ("parameters:\n  a: b: c\n", "tb/shared.yaml:2: not valid YAML"),
+    ],
+)
+def test_mistakes_in_included_file(circuit, text, message):
+    circuit("tb/shared.yaml", text)
+    assert message in fails()
 
 
-class TestSweepConfig:
-    """Test sweep configuration model."""
-
-    def test_valid_sweep_config(self):
-        """Test valid sweep configuration."""
-        config = SweepConfig(
-            testbench="ac",
-            parameters={"R": ["100", "1k", "10k"], "C": ["100p", "1n", "10n"]}
-        )
-        assert config.testbench == "ac"
-        assert len(config.parameters["R"]) == 3
-        assert len(config.parameters["C"]) == 3
-
-    def test_sweep_config_requires_testbench(self):
-        """Test sweep configuration requires testbench."""
-        with pytest.raises(ValidationError):
-            SweepConfig(parameters={"R": ["1k"]})
-
-    def test_sweep_config_requires_parameters(self):
-        """Test sweep configuration requires parameters."""
-        with pytest.raises(ValidationError):
-            SweepConfig(testbench="ac")
-
-    def test_parameters_must_have_values(self):
-        """Test parameters must have at least one value."""
-        with pytest.raises(ValidationError, match="Parameter R must have at least one value"):
-            SweepConfig(testbench="ac", parameters={"R": []})
+def test_include_conflict_names_both_files_and_values(circuit):
+    circuit("tb/shared.yaml", SHARED.replace("w_in:", "w_in:\n  cl: 10p"))
+    assert fails() == (
+        "`cl` has two values: `10p` at tb/shared.yaml:3 and `5p` at tb/ac/config.yaml:6. "
+        "Remove one, or write `cl!:` in tb/ac/config.yaml to force a value."
+    )
 
 
-class TestSimSetupConfig:
-    """Test main simulation setup configuration model."""
-
-    def test_valid_sim_setup_config(self):
-        """Test valid simulation setup configuration."""
-        config = SimSetupConfig(
-            dut={"netlist": "./netlists/rc_lowpass.spice"},
-            testbenches={"ac": "./testbenches/ac", "tran": "./testbenches/tran"},
-            sweeps={"rc_values": "./sweeps/rc_sweep/sweep_rc_values.yaml"}
-        )
-        assert isinstance(config.dut, DutConfig)
-        assert config.dut.netlist == Path("./netlists/rc_lowpass.spice")
-        assert "ac" in config.testbenches
-        assert "rc_values" in config.sweeps
-
-    def test_sim_setup_config_requires_all_fields(self):
-        """Test simulation setup configuration requires all fields."""
-        with pytest.raises(ValidationError):
-            SimSetupConfig()
-
-        with pytest.raises(ValidationError):
-            SimSetupConfig(dut={"netlist": "./test.spice"})
+def test_same_value_twice_is_fine(circuit):
+    circuit("tb/shared.yaml", SHARED.replace("w_in:", "w_in:\n  cl: 5p").replace("M5.l", "m1.W: w_in\n    M5.l"))
+    config = load_config(Path("tb/ac"))
+    assert config.parameters["cl"] == "5p"
+    assert values(config)["amp.M1.w"] == "w_in"
 
 
-class TestPlotConfig:
-    """Test plot configuration model."""
+def test_force_replaces_included_values(circuit):
+    circuit("tb/other.yaml", "parameters:\n  cl: 10p\n")
+    circuit("tb/shared.yaml", SHARED.replace("w_in:", "w_in:\n  cl: 20p"))
+    text = CONFIG.replace("../shared.yaml", "[../shared.yaml, ../other.yaml]")
+    assert "two values: `20p`" in _after(circuit, text)  # the two included files disagree
 
-    def test_valid_plot_config(self):
-        """Test valid plot configuration."""
-        config = PlotConfig(
-            title="Bode Plot",
-            xlabel="Frequency (Hz)",
-            ylabel="Magnitude (dB)",
-            signals=["v(out)"]
-        )
-        assert config.title == "Bode Plot"
-        assert config.plot_type == "linear"  # default
-        assert config.grid is True  # default
-        assert len(config.signals) == 1
+    circuit("tb/ac/config.yaml", text.replace("cl:", "cl!:").replace("M2.w: w_in", "m5.L!: 1u"))
+    config = load_config(Path("tb/ac"))
+    assert config.parameters["cl"] == "5p"
+    assert values(config) == {"amp.m5.L": "1u", "amp.M1.w": "w_in"}
+    assert [(entry.label, [old.value for old in replaced]) for entry, replaced in config.forced] == [
+        ("cl", ["20p", "10p"]),
+        ("amp.m5.L", ["2u"]),
+    ]
 
-    def test_plot_config_custom_settings(self):
-        """Test plot configuration with custom settings."""
-        config = PlotConfig(
-            title="Custom Plot",
-            xlabel="Time (s)",
-            ylabel="Voltage (V)",
-            signals=["v(in)", "v(out)"],
-            plot_type="semilogx",
-            grid=False,
-            legend=False
-        )
-        assert config.plot_type == "semilogx"
-        assert config.grid is False
-        assert config.legend is False
 
-    def test_plot_config_requires_all_fields(self):
-        """Test plot configuration requires all required fields."""
-        with pytest.raises(ValidationError):
-            PlotConfig()
+def _after(circuit, config_text):
+    circuit("tb/ac/config.yaml", config_text)
+    return fails()
 
-        with pytest.raises(ValidationError):
-            PlotConfig(title="Test", xlabel="X", ylabel="Y")  # missing signals
+
+def test_missing_config(circuit):
+    assert fails("tb/dc") == "tb/dc/config.yaml: testbench config not found."

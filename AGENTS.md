@@ -2,7 +2,7 @@
 
 A tool for running parameterized batches of analog simulations.
 
-**Status:** early. Work stopped in August 2025, before the post-processing stage.
+**Status:** early, being redesigned (issue #3). Config loading, overrides and `simorc render` work; running, measuring and checking come next. File formats: `docs/config.md`.
 
 ## Commands
 
@@ -49,9 +49,7 @@ This repo is public. Don't commit personal details, private paths or credentials
 - Save test fixtures in separate files or a fixtures directory
 
 ### Test Execution Strategy
-- **Framework Tests**: Run `python -m pytest tests/` from project root (tests core simorc functionality)
-- **Project Tests**: Run `python -m pytest` from directories containing `sim_setup.yaml` (tests simulation execution)
-- **NEVER** run `python -m pytest` from project root without specifying `tests/` (picks up obsolete test files)
+- Run `venv/bin/python -m pytest -q tests` from the project root
 
 ### Refactoring Guidelines
 - Schedule regular refactoring sessions in the todo list

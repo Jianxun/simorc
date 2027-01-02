@@ -1,0 +1,4 @@
+testbench: ac
+parameters:
+  r: [100, 1k, 10k]
+  c: [100p, 1n, 10n]

@@ -1,0 +1,9 @@
+# Included by both testbenches.
+parameters:
+  r: 1k
+  c:                 # empty: the netlist's value is used
+  amplitude: 1
+overrides:
+  rc_lowpass:
+    R1.value: r
+    C1.value: c
