@@ -6,7 +6,7 @@ Runs one SPICE testbench over a grid of parameters, measures each case, and chec
 
 ## Install
 
-Needs Python 3.10 or newer, and ngspice.
+Needs Linux or macOS, Python 3.10 or newer, and ngspice.
 
 ```bash
 python3 -m venv venv && venv/bin/python -m pip install -e .

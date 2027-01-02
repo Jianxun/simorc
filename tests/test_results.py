@@ -1,5 +1,6 @@
 """Numbers, waveforms for measure.py, and checking specs."""
 
+import os
 from pathlib import Path
 
 import h5py
@@ -124,6 +125,14 @@ def test_missed_spec_or_broken_simulation(circuit, row, count, message):
     assert result.exit_code == 1
     assert count in result.output
     assert message in result.output
+
+
+def test_inherited_pytest_options_dont_skip_specs(circuit, monkeypatch):
+    monkeypatch.setenv("PYTEST_ADDOPTS", "-k gain")
+    result = check(circuit, SPECS, "1,ok,1,1e-12,62,10,\n")
+    assert result.exit_code == 1
+    assert "1 failed, 1 passed" in result.output
+    assert os.environ["PYTEST_ADDOPTS"] == "-k gain"
 
 
 def test_missing_table_and_metric(circuit):

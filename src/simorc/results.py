@@ -251,8 +251,15 @@ def check_specs(path: Path, sweeps: tuple[str, ...]) -> bool:
             raise SimorcError(f"{show(path)}: no specs for the sweep `{sweep}`.{suggest(sweep, specs)}")
     specs = {sweep: metrics for sweep, metrics in specs.items() if not sweeps or sweep in sweeps}
     # The circuit's folder may belong to a project with its own pytest settings; ignore them
-    options = ["-c", os.devnull, "--rootdir", str(path.parent), "--noconftest", "-p", "no:cacheprovider", "-q", "-s"]
-    return pytest.main([*options, str(path)], plugins=[_SpecPlugin(path, specs)]) == 0
+    folder = str(path.parent)
+    options = ["-c", os.devnull, "--rootdir", folder, "--confcutdir", folder, "--noconftest"]
+    options += ["-p", "no:cacheprovider", "-q", "-s"]
+    inherited = os.environ.pop("PYTEST_ADDOPTS", None)  # could deselect specs, which would then seem to pass
+    try:
+        return pytest.main([*options, str(path)], plugins=[_SpecPlugin(path, specs)]) == 0
+    finally:
+        if inherited is not None:
+            os.environ["PYTEST_ADDOPTS"] = inherited
 
 
 class _SpecPlugin:
