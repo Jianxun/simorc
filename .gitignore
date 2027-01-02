@@ -15,7 +15,8 @@ context/
 designs/
 .devcontainer/
 
-example/rc/results/
+example/*/results/
 
 
 .DS_Store
+docs/_build/

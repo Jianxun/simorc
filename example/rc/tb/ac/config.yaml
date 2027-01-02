@@ -1,0 +1,6 @@
+include: ../shared.yaml
+template: tb.spice.j2
+dut: ../../netlists/rc_lowpass.spice
+parameters:
+  f_start: 1e3
+  f_stop: 100e6

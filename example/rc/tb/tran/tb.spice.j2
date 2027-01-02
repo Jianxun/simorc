@@ -1,0 +1,11 @@
+* Step response of the RC low-pass filter
+.include {{ dut }}
+
+Vin vin 0 PWL(0 0 {{ t_rise }} {{ amplitude }})
+Xdut vin vout 0 rc_lowpass
+
+.control
+tran {{ t_step }} {{ t_stop }}
+write tran.raw
+.endc
+.end

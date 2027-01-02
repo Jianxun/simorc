@@ -1,0 +1,11 @@
+* Frequency response of the RC low-pass filter
+.include {{ dut }}
+
+Vin vin 0 AC {{ amplitude }}
+Xdut vin vout 0 rc_lowpass
+
+.control
+ac dec 10 {{ f_start }} {{ f_stop }}
+write ac.raw
+.endc
+.end

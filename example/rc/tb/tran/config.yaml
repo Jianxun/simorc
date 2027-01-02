@@ -1,0 +1,7 @@
+include: ../shared.yaml
+template: tb.spice.j2
+dut: ../../netlists/rc_lowpass.spice
+parameters:
+  t_rise: 1p
+  t_step: 10n
+  t_stop: 10u

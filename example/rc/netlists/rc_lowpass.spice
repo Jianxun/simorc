@@ -1,11 +1,5 @@
-* RC Low-Pass Filter
-* Simple first-order RC network
-* Cutoff frequency = 1/(2*pi*R*C)
-
+* RC low-pass filter, cutoff frequency 1/(2*pi*R*C)
 .subckt rc_lowpass vin vout gnd
-R1 vin vout {R}
-C1 vout gnd {C}
+R1 vin vout 1k
+C1 vout gnd 1n
 .ends
-
-.param R=1k
-.param C=1n
