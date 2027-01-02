@@ -13,20 +13,19 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
     "click>=8.0",
+    "h5py>=3.0",
     "jinja2>=3.0",
+    "pytest>=7.0",
     "pyyaml>=6.0",
 ]
 classifiers = [
     "Programming Language :: Python :: 3",
     "License :: OSI Approved :: MIT License",
-    "Operating System :: OS Independent",
+    "Operating System :: POSIX",
 ]
 
 [project.scripts]
 simorc = "simorc.cli:cli"
-
-[project.optional-dependencies]
-dev = ["pytest>=7.0"]
 
 [project.urls]
 "Homepage" = "https://github.com/Jianxun/simorc"

@@ -2,11 +2,11 @@
 
 A tool for running parameterized batches of analog simulations.
 
-**Status:** early, being redesigned (issue #3). Config loading, overrides and `simorc render` work; running, measuring and checking come next. File formats: `docs/config.md`.
+**Status:** early, being redesigned (issue #3). `render`, `run`, `measure` and `check` work. Docs: `docs/config.md` and `docs/running.md`. Some tests need the unpublished `sim_normalizer` package and are skipped without it.
 
 ## Commands
 
-- **Setup:** `python3 -m venv venv && venv/bin/python -m pip install -e ".[dev]"`
+- **Setup:** `python3 -m venv venv && venv/bin/python -m pip install -e .`
 - **Test:** `venv/bin/python -m pytest -q tests`
 
 `context/` is ignored by Git, so it exists only in the original checkout. If it is missing, carry on without it.
